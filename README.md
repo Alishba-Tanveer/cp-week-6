@@ -1,279 +1,135 @@
-# Week 6 — Assignment 1: TypeORM Task Management Schema
+# Week 6 — Assignment 2: Seed & Typed Repository Queries
 
 ## Overview
 
-This assignment implements the Task Management database from Week 5 using **TypeORM, PostgreSQL, TypeScript, and database migrations**.
+This assignment rebuilds the Week 5 Task Management dataset and query set using **TypeORM with TypeScript**.
 
-The assignment covers:
+The implementation includes repository-based seeding, strongly typed query functions, TypeORM QueryBuilder usage, relationship handling, aggregation, and the optional challenge queries.
 
-* TypeORM entity configuration
-* PostgreSQL database connection
-* Environment variable configuration
-* Initial database migration
-* Foreign keys and relationships
-* Enum types
-* Many-to-many relationships
-* Database indexes
-* Migration execution and rollback
-* Query performance testing with `EXPLAIN ANALYZE`
+## Technologies
 
-## Database
+- TypeScript
+- Node.js
+- TypeORM
+- PostgreSQL
+- ts-node
 
-Database name: `week6_assign1`
+## Assignment Structure
 
-The application connects to PostgreSQL using environment variables.
+The main implementation is contained in:
 
-The actual `.env` file is excluded from Git using `.gitignore`.
+- `src/seed.ts` — Database seed using TypeORM repositories
+- `src/queries.ts` — Typed TypeORM repository queries
+- `src/test-queries.ts` — Query execution and verification
 
-## Database Schema
+## Seed Data
 
-The initial migration creates the following tables:
+The seed creates the required Task Management data and includes the special cases required for testing.
 
-1. `users`
-2. `projects`
-3. `tasks`
-4. `tags`
-5. `task_tags`
-6. `project_members`
-7. `comments`
-8. `migrations`
+Current seeded row counts:
 
-### Relationships
+| Table | Records |
+|---|---:|
+| users | 6 |
+| projects | 3 |
+| project_members | 8 |
+| tasks | 16 |
+| tags | 6 |
+| task_tags | 26 |
+| comments | 10 |
 
-* A user can own multiple projects.
-* A project contains multiple tasks.
-* A task can have an optional assignee.
-* A task can have multiple tags.
-* A tag can belong to multiple tasks.
-* A task can have multiple comments.
-* A user can write multiple comments.
-* Users can belong to projects through `project_members`.
+Special cases included:
 
-## Enum Types
+- A project with zero tasks
+- A user with zero assigned tasks
+- A task with no assignee
+- Tasks with overdue due dates
+- Overdue tasks that are not completed
+- A task with a NULL due date
+- Tasks with zero comments
 
-### Task Status
+## Required Queries
 
-* `todo`
-* `in_progress`
-* `done`
+The following typed functions are implemented:
 
-### Project Member Role
+### Q1 — Tasks by Project
 
-* `owner`
-* `admin`
-* `member`
-* `viewer`
+`getTasksByProject(projectId: number): Promise<Task[]>`
 
-## Foreign Key Behavior
+Returns all tasks for a project ordered by due date ascending, with NULL due dates appearing last.
 
-The migration defines the following delete behavior:
+### Q2 — Tasks by Status
 
-* Deleting a project cascades to its tasks.
-* Deleting a task cascades to its comments.
-* Deleting a task cascades to its task-tag relationships.
-* Deleting a user sets `assignee_id` to `NULL` for assigned tasks.
-* Deleting a user is restricted when they own a project.
-* Deleting a user is restricted when they are the author of comments.
-* Deleting a project cascades to project memberships.
-* Deleting a user cascades to project memberships.
+`countTasksByStatus(): Promise<{ status: string; count: number }[]>`
 
-## Initial Migration
+Groups tasks by status and returns numeric task counts using TypeORM QueryBuilder.
 
-Migration:
+### Q3 — Users with Task Counts
 
-`1787656398948-InitialTaskManagementSchema.ts`
+`getUsersWithTaskCounts(): Promise<UserTaskCount[]>`
 
-The migration creates the complete Task Management schema, including:
+Returns every user with their assigned task count, including users with zero assigned tasks.
 
-* Tables
-* Primary keys
-* Unique constraints
-* PostgreSQL enum types
-* Foreign keys
-* Cascade/restrict/set-null behavior
-* Join table indexes
+### Q4 — Tasks by Tag
 
-The migration was successfully executed against PostgreSQL.
+`getTasksByTag(tagName: string): Promise<Task[]>`
 
-## Index Migration
+Returns tasks associated with the specified tag using a parameterized QueryBuilder query.
 
-Migration:
+### Q5 — Overdue Tasks
 
-`1787658676279-AddTaskIndexes.ts`
+`getOverdueTasks(): Promise<Task[]>`
 
-The following indexes were added to the `tasks` table:
+Returns tasks whose due date has passed and whose status is not `done`. The assignee relation is loaded for every returned task.
 
-* `idx_tasks_project_status`
-* `idx_tasks_status`
-* `idx_tasks_assignee_id`
-* `idx_tasks_project_id`
+### Q6 — Top Completed Users
 
-These indexes support common filtering and lookup operations involving projects, statuses, and assignees.
+`getTopUsersByCompleted(limit: number): Promise<CompletedUserCount[]>`
 
-## Migration Commands
+Returns users ordered by the number of completed tasks in descending order and applies the requested limit.
 
-Install dependencies:
+## Optional Challenge — X1
 
-`npm install`
+The remaining Week 5 queries were also implemented:
 
-Run TypeScript type checking:
+- Q7 — Projects with no tasks
+- Q8 — Average tags per task
+- Q9 — Comments per task
+- Q10 — Project members with project, user, and role information
 
-`npm run typecheck`
+These queries use typed QueryBuilder results and correctly handle zero-related records.
 
-Build the project:
+## Optional Challenge — X2
 
-`npm run build`
+The seed is **idempotent**.
 
-Generate a migration:
+Running:
 
-`npm run migration:generate -- -d src/data-source.ts migrations/MigrationName`
+`npx ts-node src/seed.ts`
 
-Run migrations:
+multiple times does not create duplicate records or produce unique constraint errors.
 
-`npm run migration:run -- -d src/data-source.ts`
+The database remains at the same row counts after repeated executions.
 
-Revert the latest migration:
+## Optional Challenge — X3
 
-`npm run migration:revert -- -d src/data-source.ts`
+The complete seed process is wrapped in a TypeORM transaction.
 
-## Verification
+All writes inside the transaction use the transaction manager. If an error occurs during the seed, the transaction rolls back so partial data is not left in the database.
 
-Both migrations were successfully executed.
+Rollback behavior was tested by forcing an error and verifying that the database remained unchanged.
 
-The migration table confirmed:
+## Type Safety
 
-* `InitialTaskManagementSchema1787656398948`
-* `AddTaskIndexes1787658676279`
+The query module is implemented without `any`.
 
-The database contains the expected tables:
+Raw PostgreSQL aggregate results are explicitly typed and converted from strings to numbers before being returned.
 
-* `comments`
-* `migrations`
-* `project_members`
-* `projects`
-* `tags`
-* `task_tags`
-* `tasks`
-* `users`
+Example results include numeric values such as:
 
-The PostgreSQL enum types were also verified:
+- Task counts
+- Completed task counts
+- Average tags per task
+- Comment counts
 
-* `project_members_role_enum`
-* `tasks_status_enum`
-
-## Index Verification
-
-Indexes were verified using PostgreSQL.
-
-The following indexes were confirmed on the `tasks` table:
-
-* `idx_tasks_assignee_id`
-* `idx_tasks_project_id`
-* `idx_tasks_project_status`
-* `idx_tasks_status`
-
-## Query Performance Testing
-
-`ANALYZE` and `EXPLAIN ANALYZE` were used to inspect query execution plans.
-
-Queries were tested for:
-
-* Filtering by `project_id`
-* Filtering by `project_id` and `status`
-* Filtering by `assignee_id`
-* Filtering by `status`
-
-The current `tasks` table contains very little data, so PostgreSQL selected sequential scans. This is expected because an index is not necessarily faster than a sequential scan on a very small table.
-
-## Performance Test With 20,000 Rows
-
-A temporary performance table was created and populated with **20,000 test tasks**.
-
-Indexes were created on:
-
-* `project_id`
-* `status`
-
-After running `ANALYZE`, `EXPLAIN ANALYZE` was used again.
-
-For the `status = 'done'` query, PostgreSQL used:
-
-* Bitmap Heap Scan
-* Bitmap Index Scan
-* `idx_perf_tasks_status`
-
-This demonstrates that indexes can become beneficial when the table contains a larger amount of data.
-
-The temporary performance table was removed after testing.
-
-## TypeScript Validation
-
-TypeScript type checking completed successfully using:
-
-`npm run typecheck`
-
-No TypeScript errors were reported.
-
-The project also has a build command configured:
-
-`npm run build`
-
-## Migration Rollback
-
-Migration rollback was tested successfully.
-
-The initial migration was reverted, removing:
-
-* Tables
-* Foreign keys
-* Indexes
-* Enum types
-* Migration record
-
-The migration was then executed again successfully.
-
-This verifies that both the `up()` and `down()` migration paths work correctly.
-
-## Security
-
-Database credentials are stored in `.env` and are not committed to Git.
-
-`.env.example` contains only placeholder configuration.
-
-No database password or other secret credentials are included in the repository.
-
-## Assignment Status
-
-* [x] TypeScript project configured
-* [x] TypeORM configured
-* [x] PostgreSQL connection configured
-* [x] Environment variables configured
-* [x] `.env` excluded from Git
-* [x] Initial TypeORM migration created
-* [x] Required tables created
-* [x] Primary keys configured
-* [x] Unique constraints configured
-* [x] PostgreSQL enums configured
-* [x] Foreign keys configured
-* [x] Cascade/restrict/set-null behavior configured
-* [x] Many-to-many `task_tags` relationship configured
-* [x] Initial migration executed successfully
-* [x] Migration rollback tested
-* [x] Migration re-run successfully
-* [x] Task indexes created
-* [x] Index migration generated
-* [x] Index migration executed successfully
-* [x] Indexes verified in PostgreSQL
-* [x] `ANALYZE` executed
-* [x] `EXPLAIN ANALYZE` queries tested
-* [x] 20,000-row performance test completed
-* [x] Index usage verified on larger dataset
-* [x] Temporary performance data removed
-* [x] TypeScript type checking passed
-* [x] Project build configured
-
-## Conclusion
-
-Assignment 1 successfully implements the Week 5 Task Management database using TypeORM and PostgreSQL.
-
-The schema, relationships, constraints, migrations, indexes, rollback behavior, and query performance have all been implemented and verified successfully. The performance testing also demonstrates how PostgreSQL query planning can change as the amount of data increases and how appropriate indexes can improve query execution.
+This keeps the query layer fully compatible with TypeScript strict type checking.
