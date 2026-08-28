@@ -26,5 +26,5 @@ export const AppDataSource = new DataSource({
   ],
   migrations: ['migrations/*.ts'],
   synchronize: false,
-  logging: false
+  logging: true
 });
